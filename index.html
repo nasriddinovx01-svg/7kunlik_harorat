@@ -116,9 +116,15 @@ function bil(fi,fj,i,j){const n=D.lons.length,s=D._v,a=fi-i,b=fj-j,q=[s[i*n+j],s
 // bikubik (Catmull-Rom) interpolyatsiya: izoliniyalar silliq, burchaksiz chiqadi
 // ---- RELYEF KOREKSIYASI: tugun harorati dengiz sathiga keltiriladi, har nuqtada haqiqiy balandlikka qaytariladi ----
 let DEM=null;
-function zAt(la,lo){if(!DEM)return 0;const fi=(la-DEM.lat0)/DEM.st,fj=(lo-DEM.lon0)/DEM.st;if(!(fi>=0&&fj>=0&&fi<=DEM.nla-1&&fj<=DEM.nlo-1))return 0;
- const i=Math.min(Math.floor(fi),DEM.nla-2),j=Math.min(Math.floor(fj),DEM.nlo-2),a=fi-i,b=fj-j,n=DEM.nlo,z=DEM.z;
+function zAt(la,lo,Z){if(!DEM)return 0;const fi=(la-DEM.lat0)/DEM.st,fj=(lo-DEM.lon0)/DEM.st;if(!(fi>=0&&fj>=0&&fi<=DEM.nla-1&&fj<=DEM.nlo-1))return 0;
+ const i=Math.min(Math.floor(fi),DEM.nla-2),j=Math.min(Math.floor(fj),DEM.nlo-2),a=fi-i,b=fj-j,n=DEM.nlo,z=Z||DEM.z;
  return z[i*n+j]*(1-a)*(1-b)+z[i*n+j+1]*(1-a)*b+z[(i+1)*n+j]*a*(1-b)+z[(i+1)*n+j+1]*a*b}
+// izoliniya va rang maydoni uchun silliqlangan relyef (Gauss, ~0.2°); nuqtadagi harorat aniq relyefdan olinadi
+const SIG=.2;
+function smoothZ(){const{nla,nlo,z,st}=DEM,s=SIG/st,R=Math.ceil(2.5*s),K=[];for(let k=-R;k<=R;k++)K.push(Math.exp(-k*k/(2*s*s)));
+ const pass=(src,di,dj)=>{const o=new Float32Array(nla*nlo);for(let i=0;i<nla;i++)for(let j=0;j<nlo;j++){let v=0,w=0;for(let k=-R;k<=R;k++){const a=i+k*di,b=j+k*dj;if(a<0||b<0||a>=nla||b>=nlo)continue;v+=K[k+R]*src[a*nlo+b];w+=K[k+R]}o[i*nlo+j]=v/w}return o};
+ return pass(pass(z,0,1),1,0)}
+function zS(la,lo){if(!DEM)return 0;if(!DEM.zs)DEM.zs=smoothZ();return zAt(la,lo,DEM.zs)}
 function solve4(A,B){const n=4,M=A.map((r,i)=>r.concat(B[i]));for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-9)return null;[M[c],M[p]]=[M[p],M[c]];
  for(let r=0;r<n;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[n]/r[i])}
 // har qadam uchun vertikal gradiyent ma'lumotning o'zidan topiladi (T ~ a + b·lat + c·lon + g·z); qishki inversiyada g kichrayadi
@@ -144,7 +150,7 @@ function field(k,W,H){D._v=D.values[k];const{lats,lons}=D,s=D._v,n=lons.length,m
   for(let px=0;px<W;px++){const j=CJ[px];if(j<0)continue;let v=0,bad=false;
    for(let r=0;r<4&&!bad;r++){const b0=rows[r],w=wr[r];for(let c=0;c<4;c++){const x=s[b0+Math.max(0,Math.min(n-1,j+c-1))];if(x==null){bad=true;break}v+=w*CW[px*4+c]*x}}
    if(!bad)F[py*W+px]=v}}
- if(DEM&&s.g){const g=s.g;for(let py=0;py<H;py++){const y=y1-(y1-y0)*py/(H-1),la=(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;for(let px=0;px<W;px++){const i=py*W+px;if(F[i]===F[i])F[i]+=g*zAt(la,56+18*px/(W-1))}}}
+ if(DEM&&s.g){const g=s.g;for(let py=0;py<H;py++){const y=y1-(y1-y0)*py/(H-1),la=(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;for(let px=0;px<W;px++){const i=py*W+px;if(F[i]===F[i])F[i]+=g*zS(la,56+18*px/(W-1))}}}
  return F}
 // rang maydoni: aniq (5°C) chegarali pog‘onalar, chekkalari anti-alias bilan silliq
 function heat(k,W=1080){const H=hOf(W),F=field(k,W,H),MK=getMask(W,H),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H),d=im.data;
@@ -157,9 +163,9 @@ function heat(k,W=1080){const H=hOf(W),F=field(k,W,H),MK=getMask(W,H),c=document
   const o=i*4;d[o]=r;d[o+1]=gg;d[o+2]=bb;d[o+3]=Math.round(236*ma/255)}
  x.putImageData(im,0,0);return c}
 // izoliniyalar: marching squares + Chaikin silliqlash (vektor, masshtabga bog‘liq qalinlik)
-const chaikin=(p,closed)=>{for(let q=0;q<2;q++){const o=[],n=p.length;if(!closed)o.push(p[0]);for(let i=0;i<n-1;i++){const a=p[i],b=p[i+1];o.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]])}if(!closed)o.push(p[n-1]);else o.push(o[0]);p=o}return p};
+const chaikin=(p,closed)=>{for(let q=0;q<3;q++){const o=[],n=p.length;if(!closed)o.push(p[0]);for(let i=0;i<n-1;i++){const a=p[i],b=p[i+1];o.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]])}if(!closed)o.push(p[n-1]);else o.push(o[0]);p=o}return p};
 function contours(k){D._v=D.values[k];const st=.05,m=Math.round(9/st)+1,n=Math.round(18/st)+1,G=new Float32Array(m*n),la=i=>37+i*st,lo=j=>56+j*st;
- for(let i=0;i<m;i++)for(let j=0;j<n;j++){const v=val(la(i),lo(j));G[i*n+j]=v==null?NaN:v}
+ for(let i=0;i<m;i++)for(let j=0;j<n;j++){const v=val0(la(i),lo(j));G[i*n+j]=v==null?NaN:v+(D._v.g||0)*zS(la(i),lo(j))}
  const H8=hOf(800),MK=getMask(800,H8),y0=merc(37),y1=merc(46),inside=(a,b)=>{if(!MK)return true;const px=Math.round((b-56)/18*799),py=Math.round((y1-merc(a))/(y1-y0)*(H8-1));return px>=0&&py>=0&&px<800&&py<H8&&MK[py*800+px]>127};
  const res=[],labs=[];
  for(let L=Math.ceil(LO/5)*5;L<=HI;L+=5){const segs=[],pts=new Map();
