@@ -25,7 +25,7 @@ header{display:flex;gap:12px;align-items:center}#logo{width:46px;height:46px;bor
 #legtk{position:relative;height:18px;margin-top:5px;font-size:12px;color:#b8c4dc}#legtk span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 #mg{width:100%;height:auto;border-radius:10px;display:block;margin-top:8px}#mgt{font-size:15px;font-weight:700}
 .panel{max-width:760px;margin:auto}
-.iso{position:absolute;transform:translate(-50%,-50%);font:700 11px system-ui;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.iso{white-space:nowrap;position:absolute;transform:translate(-50%,-50%);font:700 11px system-ui;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 header{padding:8px 12px 6px}#logo{width:32px;height:32px}#ttl{font-weight:700;font-size:14px;letter-spacing:.5px}#sub{font-size:12px;color:#8fb4ff}
 .tb{display:flex;gap:8px;padding:0 12px 10px;align-items:stretch}.sw{flex:1;position:relative}#q{width:100%;height:100%;min-height:44px;border-radius:10px;border:0;padding:0 12px;font-size:15px}
 #sr{position:absolute;left:0;right:0;top:48px;background:#fff;color:#111;border-radius:10px;z-index:2000;overflow:hidden;box-shadow:0 4px 14px #0008}#sr div{padding:10px 12px;border-bottom:1px solid #eee;font-size:14px}
@@ -52,8 +52,8 @@ function col(t){const n=STOPS.length;if(t<=STOPS[0][0])return STOPS[0][1];if(t>=
 const bd=v=>Math.floor(v/2);
 let LO=-20,HI=20;
 function buildLegend(){const lb=document.getElementById('legbar'),lt=document.getElementById('legtk');lb.innerHTML='';lt.innerHTML='';
- for(let c=LO;c<HI;c+=2)lb.insertAdjacentHTML('beforeend',`<i style="background:rgb(${col(c+1).map(Math.round)})"></i>`);
- const st=(HI-LO)>32?8:4;for(let c=LO;c<=HI;c+=st)lt.insertAdjacentHTML('beforeend',`<span style="left:${(c-LO)/(HI-LO)*100}%">${c}</span>`)}
+ for(let c=LO;c<HI;c+=5)lb.insertAdjacentHTML('beforeend',`<i style="background:rgb(${col(c+2.5).map(Math.round)})"></i>`);
+ const st=(HI-LO)>60?10:5;for(let c=LO;c<=HI;c+=st)lt.insertAdjacentHTML('beforeend',`<span style="left:${(c-LO)/(HI-LO)*100}%">${c}</span>`)}
 for(let c=-20;c<20;c+=2)document.getElementById('legbar').insertAdjacentHTML('beforeend',`<i style="background:rgb(${col(c+1)})"></i>`);
 for(let c=-20;c<=20;c+=4)document.getElementById('legtk').insertAdjacentHTML('beforeend',`<span>${c}</span>`);
 const MON=['yan','fev','mar','apr','may','iyn','iyl','avg','sen','okt','noy','dek'],
@@ -114,7 +114,21 @@ const merc=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360));
 const CR=t=>{const t2=t*t,t3=t2*t;return[(-t+2*t2-t3)/2,(2-5*t2+3*t3)/2,(t+4*t2-3*t3)/2,(-t2+t3)/2]};
 function bil(fi,fj,i,j){const n=D.lons.length,s=D._v,a=fi-i,b=fj-j,q=[s[i*n+j],s[i*n+j+1],s[(i+1)*n+j],s[(i+1)*n+j+1]];if(q.some(x=>x==null))return null;return q[0]*(1-a)*(1-b)+q[1]*(1-a)*b+q[2]*a*(1-b)+q[3]*a*b}
 // bikubik (Catmull-Rom) interpolyatsiya: izoliniyalar silliq, burchaksiz chiqadi
-function val(la,lo){const{lats,lons}=D,s=D._v,n=lons.length,m=lats.length,fi=(la-lats[0])/(lats[1]-lats[0]),fj=(lo-lons[0])/(lons[1]-lons[0]);
+// ---- RELYEF KOREKSIYASI: tugun harorati dengiz sathiga keltiriladi, har nuqtada haqiqiy balandlikka qaytariladi ----
+let DEM=null;
+function zAt(la,lo){if(!DEM)return 0;const fi=(la-DEM.lat0)/DEM.st,fj=(lo-DEM.lon0)/DEM.st;if(!(fi>=0&&fj>=0&&fi<=DEM.nla-1&&fj<=DEM.nlo-1))return 0;
+ const i=Math.min(Math.floor(fi),DEM.nla-2),j=Math.min(Math.floor(fj),DEM.nlo-2),a=fi-i,b=fj-j,n=DEM.nlo,z=DEM.z;
+ return z[i*n+j]*(1-a)*(1-b)+z[i*n+j+1]*(1-a)*b+z[(i+1)*n+j]*a*(1-b)+z[(i+1)*n+j+1]*a*b}
+function solve4(A,B){const n=4,M=A.map((r,i)=>r.concat(B[i]));for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;if(Math.abs(M[p][c])<1e-9)return null;[M[c],M[p]]=[M[p],M[c]];
+ for(let r=0;r<n;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[n]/r[i])}
+// har qadam uchun vertikal gradiyent ma'lumotning o'zidan topiladi (T ~ a + b·lat + c·lon + g·z); qishki inversiyada g kichrayadi
+function prepRelief(){if(!DEM)return;const{lats,lons}=D,n=lons.length,zn=[];lats.forEach(la=>lons.forEach(lo=>zn.push(zAt(la,lo))));
+ D.values=D.values.map(s=>{const A=[0,1,2,3].map(()=>[0,0,0,0]),B=[0,0,0,0];let cnt=0;
+  s.forEach((t,ix)=>{if(t==null)return;const r=[1,lats[(ix/n)|0]-41.5,lons[ix%n]-65,zn[ix]/1000];cnt++;for(let a=0;a<4;a++){B[a]+=r[a]*t;for(let b=0;b<4;b++)A[a][b]+=r[a]*r[b]}});
+  let g=-6.5;const x=cnt>20?solve4(A,B):null;if(x&&isFinite(x[3]))g=Math.max(-8,Math.min(-2,x[3]));
+  const o=s.map((t,ix)=>t==null?null:t-g*zn[ix]/1000);o.g=g/1000;return o})}
+function val(la,lo){const v=val0(la,lo);if(v==null)return null;const g=D._v&&D._v.g;return g?v+g*zAt(la,lo):v}
+function val0(la,lo){const{lats,lons}=D,s=D._v,n=lons.length,m=lats.length,fi=(la-lats[0])/(lats[1]-lats[0]),fj=(lo-lons[0])/(lons[1]-lons[0]);
  if(!(fi>=0&&fj>=0&&fi<=m-1&&fj<=n-1))return null;
  const i=Math.min(Math.floor(fi),m-2),j=Math.min(Math.floor(fj),n-2),wr=CR(fi-i),wc=CR(fj-j);let v=0;
  for(let r=0;r<4;r++){const ii=Math.max(0,Math.min(m-1,i+r-1));for(let c=0;c<4;c++){const x=s[ii*n+Math.max(0,Math.min(n-1,j+c-1))];if(x==null)return bil(fi,fj,i,j);v+=wr[r]*wc[c]*x}}
@@ -130,24 +144,25 @@ function field(k,W,H){D._v=D.values[k];const{lats,lons}=D,s=D._v,n=lons.length,m
   for(let px=0;px<W;px++){const j=CJ[px];if(j<0)continue;let v=0,bad=false;
    for(let r=0;r<4&&!bad;r++){const b0=rows[r],w=wr[r];for(let c=0;c<4;c++){const x=s[b0+Math.max(0,Math.min(n-1,j+c-1))];if(x==null){bad=true;break}v+=w*CW[px*4+c]*x}}
    if(!bad)F[py*W+px]=v}}
+ if(DEM&&s.g){const g=s.g;for(let py=0;py<H;py++){const y=y1-(y1-y0)*py/(H-1),la=(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;for(let px=0;px<W;px++){const i=py*W+px;if(F[i]===F[i])F[i]+=g*zAt(la,56+18*px/(W-1))}}}
  return F}
-// rang maydoni: aniq (2°C) chegarali pog‘onalar, chekkalari anti-alias bilan silliq
-function heat(k,W=1000){const H=hOf(W),F=field(k,W,H),MK=getMask(W,H),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H),d=im.data;
- const bmin=Math.floor(LO/2)-1,bmax=Math.ceil(HI/2)+1,PAL=[];for(let b=bmin;b<=bmax;b++)PAL.push(col(b*2+1));const pc=b=>PAL[Math.max(bmin,Math.min(bmax,b))-bmin];
+// rang maydoni: aniq (5°C) chegarali pog‘onalar, chekkalari anti-alias bilan silliq
+function heat(k,W=1080){const H=hOf(W),F=field(k,W,H),MK=getMask(W,H),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H),d=im.data;
+ const bmin=Math.floor(LO/5)-1,bmax=Math.ceil(HI/5)+1,PAL=[];for(let b=bmin;b<=bmax;b++)PAL.push(col(b*5+2.5));const pc=b=>PAL[Math.max(bmin,Math.min(bmax,b))-bmin];
  for(let py=0;py<H;py++)for(let px=0;px<W;px++){const i=py*W+px,v=F[i];if(v!==v)continue;const ma=MK?MK[i]:255;if(!ma)continue;
   const vx=px<W-1?F[i+1]:v,vy=py<H-1?F[i+W]:v;let g=Math.hypot((vx===vx?vx:v)-v,(vy===vy?vy:v)-v);if(g<1e-4)g=1e-4;
-  const b=Math.floor(v/2),d0=(v-2*b)/g,d1=(2*b+2-v)/g,c0=pc(b);let r=c0[0],gg=c0[1],bb=c0[2];
+  const b=Math.floor(v/5),d0=(v-5*b)/g,d1=(5*b+5-v)/g,c0=pc(b);let r=c0[0],gg=c0[1],bb=c0[2];
   if(d0<.8){const w=.5*(1-d0/.8),q=pc(b-1);r+=(q[0]-r)*w;gg+=(q[1]-gg)*w;bb+=(q[2]-bb)*w}
   else if(d1<.8){const w=.5*(1-d1/.8),q=pc(b+1);r+=(q[0]-r)*w;gg+=(q[1]-gg)*w;bb+=(q[2]-bb)*w}
   const o=i*4;d[o]=r;d[o+1]=gg;d[o+2]=bb;d[o+3]=Math.round(236*ma/255)}
  x.putImageData(im,0,0);return c}
 // izoliniyalar: marching squares + Chaikin silliqlash (vektor, masshtabga bog‘liq qalinlik)
 const chaikin=(p,closed)=>{for(let q=0;q<2;q++){const o=[],n=p.length;if(!closed)o.push(p[0]);for(let i=0;i<n-1;i++){const a=p[i],b=p[i+1];o.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]])}if(!closed)o.push(p[n-1]);else o.push(o[0]);p=o}return p};
-function contours(k){D._v=D.values[k];const st=.1,m=Math.round(9/st)+1,n=Math.round(18/st)+1,G=new Float32Array(m*n),la=i=>37+i*st,lo=j=>56+j*st;
+function contours(k){D._v=D.values[k];const st=.05,m=Math.round(9/st)+1,n=Math.round(18/st)+1,G=new Float32Array(m*n),la=i=>37+i*st,lo=j=>56+j*st;
  for(let i=0;i<m;i++)for(let j=0;j<n;j++){const v=val(la(i),lo(j));G[i*n+j]=v==null?NaN:v}
  const H8=hOf(800),MK=getMask(800,H8),y0=merc(37),y1=merc(46),inside=(a,b)=>{if(!MK)return true;const px=Math.round((b-56)/18*799),py=Math.round((y1-merc(a))/(y1-y0)*(H8-1));return px>=0&&py>=0&&px<800&&py<H8&&MK[py*800+px]>127};
  const res=[],labs=[];
- for(let L=Math.ceil(LO/2)*2;L<=HI;L+=2){const segs=[],pts=new Map();
+ for(let L=Math.ceil(LO/5)*5;L<=HI;L+=5){const segs=[],pts=new Map();
   const ptH=(i,j)=>{const key=i*n+j,a=G[i*n+j],b=G[i*n+j+1];if(!pts.has(key))pts.set(key,[la(i),lo(j)+(L-a)/(b-a)*st]);return key},
         ptV=(i,j)=>{const key=-1-(i*n+j),a=G[i*n+j],b=G[(i+1)*n+j];if(!pts.has(key))pts.set(key,[la(i)+(L-a)/(b-a)*st,lo(j)]);return key};
   for(let i=0;i<m-1;i++)for(let j=0;j<n-1;j++){const a=G[i*n+j],b=G[i*n+j+1],c=G[(i+1)*n+j+1],d=G[(i+1)*n+j];if(a!==a||b!==b||c!==c||d!==d)continue;
@@ -167,11 +182,13 @@ function contours(k){D._v=D.values[k];const st=.1,m=Math.round(9/st)+1,n=Math.ro
    const runs=[];let cur=[];for(const q of P){if(inside(q[0],q[1]))cur.push(q);else{if(cur.length>2)runs.push(cur);cur=[]}}if(cur.length>2)runs.push(cur);
    const allIn=runs.length===1&&runs[0].length===P.length;
    for(const r of runs)lines.push(chaikin(r,closed&&allIn))}
-  if(lines.length){res.push({v:L,lines});if(L%4===0){for(const ln of lines){let acc=0,nxt=1.1;for(let i=1;i<ln.length;i++){acc+=Math.hypot(ln[i][0]-ln[i-1][0],(ln[i][1]-ln[i-1][1])*.75);if(acc>=nxt&&labs.length<70){labs.push([ln[i][0],ln[i][1],L]);nxt+=3.6}}}}}}
+  if(lines.length){res.push({v:L,lines});{const T=(L-5)+'…'+L;for(const ln of lines){let acc=0,nxt=1.1;for(let i=1;i<ln.length;i++){acc+=Math.hypot(ln[i][0]-ln[i-1][0],(ln[i][1]-ln[i-1][1])*.75);if(acc>=nxt&&labs.length<110){labs.push([ln[i][0],ln[i][1],T]);nxt+=4.6}}}}}}
  return{lines:res,labs}}
+// xarita aniqligi: ekrandagi haqiqiy piksel soniga moslanadi (zoom va retina ekranlar uchun), ijro paytida yengilroq
+function siteW(){const a=map.latLngToContainerPoint(BB[0]),b=map.latLngToContainerPoint(BB[1]),need=Math.abs(b.x-a.x)*(window.devicePixelRatio||1),T=[1080,1440,1920,2400],w=T.find(t=>t>=need)||2400;return timer?Math.min(w,1440):w}
 function render(k){const i=info(k);
  document.getElementById('time').textContent=i.time;document.getElementById('date').textContent=i.date;document.getElementById('title').textContent=i.title;
- const hc=heat(k),url=hc.toDataURL();
+ const hc=heat(k,siteW()),url=hc.toDataURL();
  if(overlay)overlay.setUrl(url);else{overlay=L.imageOverlay(url,BB,{opacity:1}).addTo(map);if(!GEO.ok){const bo=L.imageOverlay('border.png',BBB).addTo(map);bo.on('error',()=>map.removeLayer(bo))}}
  const C=contours(k);isoL.setLatLngs(C.lines.filter(o=>o.v!==0).flatMap(o=>o.lines));isoZ.setLatLngs(C.lines.filter(o=>o.v===0).flatMap(o=>o.lines));
  marks.forEach(m=>map.removeLayer(m));D._v=D.values[k];
@@ -181,12 +198,14 @@ function render(k){const i=info(k);
 // masshtabga qarab: izoliniya ingichkalashadi, tuman chegaralari asta-sekin ochiladi
 function applyZoom(){const z=map.getZoom(),w=Math.max(.45,Math.min(1.2,1.2-(z-5.5)*.14));isoL.setStyle({weight:w});isoZ.setStyle({weight:w*1.5});
  const t=Math.max(0,Math.min(1,(z-6.6)/1.8));if(GEO.dl)GEO.dl.setStyle({opacity:.55*t,weight:.5+.4*t});if(GEO.rl)GEO.rl.setStyle({weight:Math.max(1,1.8-(z-5.5)*.12)})}
-function setRange(){let mn=1e9,mx=-1e9;for(const a of D.values)for(const v of a){if(v==null)continue;if(v<mn)mn=v;if(v>mx)mx=v}
- LO=Math.max(-40,Math.floor(mn/4)*4);HI=Math.min(48,Math.ceil(mx/4)*4);while(HI-LO<16){HI+=4;LO-=4}buildLegend()}
+function setRange(){let mn=1e9,mx=-1e9;
+ if(DEM){const H8=hOf(800),MK=getMask(800,H8),y0=merc(37),y1=merc(46);D.values.forEach(a=>{D._v=a;for(let la=37;la<=46;la+=.2)for(let lo=56;lo<=74;lo+=.2){if(MK){const px=Math.round((lo-56)/18*799),py=Math.round((y1-merc(la))/(y1-y0)*(H8-1));if(MK[py*800+px]<=127)continue}const v=val(la,lo);if(v==null)continue;if(v<mn)mn=v;if(v>mx)mx=v}})}
+ if(mn>mx)for(const a of D.values)for(const v of a){if(v==null)continue;if(v<mn)mn=v;if(v>mx)mx=v}
+ LO=Math.max(-40,Math.floor(mn/5)*5);HI=Math.min(50,Math.ceil(mx/5)*5);while(HI-LO<20){HI+=5;LO-=5}buildLegend()}
 const sl=()=>document.getElementById('slider');
 function startPlay(){if(timer)return;document.getElementById('play').textContent='⏸';
  timer=setInterval(()=>{sl().value=(+sl().value+1)%D.steps.length;render(+sl().value)},600)}
-function stopPlay(){if(timer){clearInterval(timer);timer=null}document.getElementById('play').textContent='▶'}
+function stopPlay(){const was=!!timer;if(timer){clearInterval(timer);timer=null}document.getElementById('play').textContent='▶';if(was&&D)setTimeout(()=>render(+sl().value),0)}
 let pt=null,ptM=null,ptName='';
 async function setPt(la,lo,nm){pt=[la,lo];if(ptM)map.removeLayer(ptM);ptM=L.marker(pt,{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="pin"><span class="n"></span><b></b></div>'})}).addTo(map);
  ptName=nm||la.toFixed(2)+', '+lo.toFixed(2);drawMg(+sl().value);
@@ -321,11 +340,25 @@ function drawIntro(c,I,logo,temp,sec){
   c.globalAlpha=cl((sec-3.6)/.4);c.fillStyle='#9ed0ff';c.font='600 30px '+FONT;c.fillText('Yangi prognozlarni o‘tkazib yubormang',W/2,1680,1000);c.globalAlpha=1}
  c.restore()}
 
-async function encodeMP4(c,total,at,onP,rate=6e6){
+/* ---- musiqa (haroratlar.mp3): video uzunligiga moslanadi, boshida kirib, oxirida so'nadi ---- */
+async function loadMusic(){try{const r=await fetch('haroratlar.mp3?t='+Date.now());if(!r.ok)return null;const ab=await r.arrayBuffer();const dc=new OfflineAudioContext(2,1,48000);return await dc.decodeAudioData(ab)}catch(e){console.warn('Musiqa yuklanmadi:',e);return null}}
+const musicGain=(g,t0,dur)=>{g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.55,t0+1.5);g.gain.setValueAtTime(.55,t0+Math.max(1.5,dur-2.5));g.gain.linearRampToValueAtTime(0,t0+dur)};
+async function mixMusic(buf,dur){const sr=48000,oc=new OfflineAudioContext(2,Math.ceil(dur*sr),sr),src=oc.createBufferSource(),g=oc.createGain();src.buffer=buf;src.loop=true;musicGain(g,0,dur);src.connect(g);g.connect(oc.destination);src.start(0);return oc.startRendering()}
+async function encodeAudio(ab){if(!window.AudioEncoder||!window.AudioData)return null;
+ const cfg={codec:'mp4a.40.2',sampleRate:ab.sampleRate,numberOfChannels:2,bitrate:128000};
+ try{const sp=await AudioEncoder.isConfigSupported(cfg);if(!sp||!sp.supported)return null}catch(e){return null}
+ const out=[];let err=null;const enc=new AudioEncoder({output:(c,m)=>out.push([c,m]),error:e=>{err=e}});enc.configure(cfg);
+ const L=ab.getChannelData(0),R=ab.numberOfChannels>1?ab.getChannelData(1):L,N=ab.length,CHK=4800;
+ for(let o=0;o<N;o+=CHK){if(err)return null;const n=Math.min(CHK,N-o),d=new Float32Array(n*2);d.set(L.subarray(o,o+n),0);d.set(R.subarray(o,o+n),n);
+  const ad=new AudioData({format:'f32-planar',sampleRate:ab.sampleRate,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(o/ab.sampleRate*1e6),data:d});enc.encode(ad);ad.close();
+  while(enc.encodeQueueSize>8)await sleep(2)}
+ await enc.flush();enc.close();return err||!out.length?null:out}
+async function encodeMP4(c,total,at,onP,rate=6e6,aud=null){
  let cfg=null;
  for(const codec of ['avc1.640033','avc1.640032','avc1.64002A','avc1.4D002A','avc1.42E02A']){const o={codec,width:c.canvas.width,height:c.canvas.height,bitrate:rate,framerate:VFPS};try{const s=await VideoEncoder.isConfigSupported(o);if(s&&s.supported){cfg=o;break}}catch(e){}}
  if(!cfg)throw new Error('H.264 kodek yo‘q');
- const target=new Mp4Muxer.ArrayBufferTarget(),mux=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:c.canvas.width,height:c.canvas.height},fastStart:'in-memory'});
+ const target=new Mp4Muxer.ArrayBufferTarget(),mux=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:c.canvas.width,height:c.canvas.height},...(aud?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{}),fastStart:'in-memory'});
+ if(aud)for(const[ch,mt]of aud)mux.addAudioChunk(ch,mt);
  let err=null;const enc=new VideoEncoder({output:(ch,m)=>mux.addVideoChunk(ch,m),error:e=>{err=e}});enc.configure(cfg);
  for(let i=0;i<total;i++){
   if(err)throw err;at(i);
@@ -334,15 +367,17 @@ async function encodeMP4(c,total,at,onP,rate=6e6){
   if(i%6===0){onP(i/total);await sleep(0)}}
  await enc.flush();if(err)throw err;mux.finalize();enc.close();
  return new Blob([target.buffer],{type:'video/mp4'})}
-async function recordVideo(c,total,at,onP,rate=6e6){
+async function recordVideo(c,total,at,onP,rate=6e6,abuf=null){
  const types=['video/mp4;codecs=avc1.64002A','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
  const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));if(!mt)throw new Error('Brauzer video yozishni qo‘llamaydi');
- const rec=new MediaRecorder(c.canvas.captureStream(VFPS),{mimeType:mt,videoBitsPerSecond:rate}),parts=[];
+ const st=c.canvas.captureStream(VFPS);let actx=null,asrc=null,ag=null;
+ if(abuf){try{actx=new(window.AudioContext||window.webkitAudioContext)();asrc=actx.createBufferSource();ag=actx.createGain();const dst=actx.createMediaStreamDestination();asrc.buffer=abuf;asrc.loop=true;asrc.connect(ag);ag.connect(dst);st.addTrack(dst.stream.getAudioTracks()[0])}catch(e){actx=null;asrc=null}}
+ const rec=new MediaRecorder(st,{mimeType:mt,videoBitsPerSecond:rate}),parts=[];
  rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
- const done=new Promise(r=>rec.onstop=r);rec.start(500);const t0=performance.now();
+ const done=new Promise(r=>rec.onstop=r);rec.start(500);if(asrc){try{await actx.resume();musicGain(ag,actx.currentTime,total/VFPS);asrc.start()}catch(e){}}const t0=performance.now();
  await new Promise(res=>{let last=-1;(function tick(){const el=(performance.now()-t0)/1000*VFPS,i=Math.min(total-1,Math.floor(el));
   if(i!==last){at(i);last=i;onP(i/total)}if(el>=total)res();else setTimeout(tick,20)})()});
- await sleep(250);rec.stop();await done;return new Blob(parts,{type:mt.split(';')[0]})}
+ await sleep(250);rec.stop();await done;if(asrc){try{asrc.stop();actx.close()}catch(e){}}return new Blob(parts,{type:mt.split(';')[0]})}
 
 function rr(x,X,Y,w,h,r,f){x.fillStyle=f;x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath();x.fill()}
 function loadImg(u){return new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u})}
@@ -351,6 +386,13 @@ async function makeBg(W,MH,S){const c=document.createElement('canvas');c.width=M
  const y0=merc(37),y1=merc(46),X=lo=>(lo-56)/18*W,Y=la=>(y1-merc(la))/(y1-y0)*MH,top=GEO.reg.length?GEO.reg:GEO.dis;
  x.beginPath();top.forEach(e=>e.P.forEach(pg=>pg.forEach(r=>{r.forEach((q,i)=>i?x.lineTo(X(q[0]),Y(q[1])):x.moveTo(X(q[0]),Y(q[1])));x.closePath()})));x.fillStyle='#eef2f6';x.fill('evenodd');return c}
 // chegaralar (issiqlik ustidan chiziladi)
+// watermark: faqat O'zbekiston chegarasidan tashqarida (dengiz va qo'shni hududlar ustida), xira diagonal yozuv
+function makeWM(W,MH,S){const H8=hOf(800),MK=getMask(800,H8);if(!MK)return null;
+ const c=document.createElement('canvas');c.width=Math.round(W*S);c.height=Math.round(MH*S);const x=c.getContext('2d');x.scale(S,S);
+ x.fillStyle='rgba(15,27,51,.12)';x.font='bold 17px system-ui,Arial';x.textAlign='center';x.textBaseline='middle';
+ x.save();x.translate(W/2,MH/2);x.rotate(-Math.PI/7);const dx=170,dy=84;for(let j=-12;j<=12;j++)for(let i=-8;i<=8;i++)x.fillText(CH_TAG,i*dx+(j%2?dx/2:0),j*dy);x.restore();
+ const mc=document.createElement('canvas');mc.width=800;mc.height=H8;const mx=mc.getContext('2d'),im=mx.createImageData(800,H8);for(let i=0;i<800*H8;i++)im.data[i*4+3]=MK[i];mx.putImageData(im,0,0);
+ x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='destination-out';x.drawImage(mc,0,0,c.width,c.height);return c}
 function makeLines(W,MH,S){const c=document.createElement('canvas');c.width=Math.round(W*S);c.height=Math.round(MH*S);const x=c.getContext('2d');x.scale(S,S);x.lineJoin='round';
  const y0=merc(37),y1=merc(46),X=lo=>(lo-56)/18*W,Y=la=>(y1-merc(la))/(y1-y0)*MH;
  const stroke=(a,col,w,al)=>{x.beginPath();a.forEach(e=>e.P.forEach(pg=>pg.forEach(r=>{r.forEach((q,i)=>i?x.lineTo(X(q[0]),Y(q[1])):x.moveTo(X(q[0]),Y(q[1])));x.closePath()})));x.strokeStyle=col;x.lineWidth=w;x.globalAlpha=al;x.stroke();x.globalAlpha=1};
@@ -359,13 +401,10 @@ async function exportVideo(){
  const b=document.getElementById('dl');stopPlay();b.disabled=true;const N=D.steps.length;
  try{
   const W=720,y0=merc(37),y1=merc(46),MH=Math.round(W*(y1-y0)/(18*Math.PI/180)),TOP=60,BOT=140,Hh=2*Math.ceil((TOP+MH+BOT)/2);
-  // brauzer qo‘llaydigan eng yuqori aniqlik (4K gacha); WebCodecs bo‘lmasa 2x
-  let S=2;const rate=(w,h)=>Math.round(Math.min(16e6,Math.max(6e6,w*h*24*.07)));
-  if(window.VideoEncoder&&window.VideoFrame&&typeof Mp4Muxer!=='undefined'){
-   find4k:for(const sc of[3,2.5,2,1.5]){const w=2*Math.round(W*sc/2),h=2*Math.round(Hh*sc/2);
-    for(const cd of['avc1.640033','avc1.640032','avc1.64002A','avc1.4D002A']){try{const r=await VideoEncoder.isConfigSupported({codec:cd,width:w,height:h,bitrate:rate(w,h),framerate:VFPS});if(r&&r.supported){S=sc;break find4k}}catch(e){}}}}
+  // chiqish sifati: 1920 piksel kenglik, yuqori bitrate
+  const S=1920/W;const rate=(w,h)=>Math.round(Math.min(18e6,Math.max(12e6,w*h*24*.12)));
   const CW=2*Math.round(W*S/2),CH=2*Math.round(Hh*S/2),kx=CW/W,ky=CH/Hh,HW=Math.min(CW,2200);
-  b.textContent='Xarita…';const bg=await makeBg(W,MH,S),lines=makeLines(W,MH,S),bim=GEO.ok?null:await loadRetry('border.png'),lg=await loadImg('logo.png');
+  b.textContent='Xarita…';const bg=await makeBg(W,MH,S),wm=makeWM(W,MH,S),lines=makeLines(W,MH,S),bim=GEO.ok?null:await loadRetry('border.png'),lg=await loadImg('logo.png');
   const cv=document.createElement('canvas');cv.width=CW;cv.height=CH;const x=cv.getContext('2d',{alpha:false});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
   // har bir qadam uchun rang maydoni va izoliniyalar faqat kerak bo‘lganda hisoblanadi (xotira tejaladi)
   const cache=new Map(),getH=k=>{if(!cache.has(k)){if(cache.size>3)cache.delete(cache.keys().next().value);cache.set(k,{h:heat(k,HW),c:contours(k)})}return cache.get(k)};
@@ -379,7 +418,7 @@ async function exportVideo(){
    x.fillStyle='#fff';x.font='bold 22px system-ui,Arial';x.fillText("7 KUNLIK OB-HAVO PROGNOZI",70,28);
    x.fillStyle='#8fb4ff';x.font='13px system-ui,Arial';x.fillText(CH_NAME+" · "+CH_TAG+" · ko'p modelli prognoz",70,48,640);
    if(lg){const r=Math.min(44/lg.width,44/lg.height);x.drawImage(lg,14+(44-lg.width*r)/2,8+(44-lg.height*r)/2,lg.width*r,lg.height*r)}
-   x.drawImage(bg,0,TOP,W,MH);x.drawImage(A.h,0,TOP,W,MH);if(B){x.globalAlpha=t;x.drawImage(B.h,0,TOP,W,MH);x.globalAlpha=1}
+   x.drawImage(bg,0,TOP,W,MH);if(wm)x.drawImage(wm,0,TOP,W,MH);x.drawImage(A.h,0,TOP,W,MH);if(B){x.globalAlpha=t;x.drawImage(B.h,0,TOP,W,MH);x.globalAlpha=1}
    x.drawImage(lines,0,TOP,W,MH);if(bim){const bl=(55.99-56)/18*W,br=(73.13-56)/18*W,bt=TOP+(y1-merc(45.59))/(y1-y0)*MH,bb=TOP+(y1-merc(37.17))/(y1-y0)*MH;x.drawImage(bim,bl,bt,br-bl,bb-bt)}
    drawIso(A.c,B?1-t:1);if(B)drawIso(B.c,t);
    x.textAlign='center';x.lineJoin='round';x.lineWidth=3;x.strokeStyle='#fff';x.fillStyle='#111';
@@ -392,26 +431,31 @@ async function exportVideo(){
    rr(x,14,by+42,W-28,6,3,'#2a3a5e');rr(x,14,by+42,Math.max(6,(W-28)*Math.min(1,(kA+t+1)/N)),6,3,'#f3b94a');
    // legenda: aniq chegarali rang pog‘onalari
    x.fillStyle='#b8c4dc';x.font='12px system-ui,Arial';x.fillText("Harorat, °C (3 soatlik o'rtacha)",14,by+72);
-   const lx=14,lw=W-28,nb=(HI-LO)/2,ly=by+82;rr(x,lx-3,ly-3,lw+6,26,10,'rgba(255,255,255,.08)');
-   for(let q=0;q<nb;q++){const c3=col(LO+q*2+1);x.fillStyle='rgb('+c3.map(Math.round)+')';const bx=lx+lw*q/nb,bw=lw/nb-1;rr(x,bx,ly,bw,20,3,x.fillStyle)}
-   x.fillStyle='#b8c4dc';x.font='12px system-ui,Arial';x.textAlign='center';const stp=(HI-LO)>32?8:4;for(let c=LO;c<=HI;c+=stp)x.fillText(c,lx+lw*(c-LO)/(HI-LO),ly+42)};
+   const lx=14,lw=W-28,nb=(HI-LO)/5,ly=by+82;rr(x,lx-3,ly-3,lw+6,26,10,'rgba(255,255,255,.08)');
+   for(let q=0;q<nb;q++){const c3=col(LO+q*5+2.5);x.fillStyle='rgb('+c3.map(Math.round)+')';const bx=lx+lw*q/nb,bw=lw/nb-1;rr(x,bx,ly,bw,20,3,x.fillStyle)}
+   x.fillStyle='#b8c4dc';x.font='12px system-ui,Arial';x.textAlign='center';const stp=(HI-LO)>60?10:5;for(let c=LO;c<=HI;c+=stp)x.fillText(c,lx+lw*(c-LO)/(HI-LO),ly+42)};
   // boshlanishida: logo, kanal nomi, robotcha va obuna (ovozsiz)
   const d0=new Date(D.steps[0]),ms0=Date.UTC(d0.getFullYear(),d0.getMonth(),d0.getDate(),d0.getHours()),IL=INTRO_LEN*VFPS,total=IL+N*VPER;
   const at=i=>{if(i<IL){x.setTransform(CW/1080,0,0,CW/1080,0,0);drawIntro(x,{ms0,hours:N*3,sub:'O‘zbekiston bo‘yicha · harorat xaritasi',title:'7 kunlik harorat prognozi'},lg,true,i/VFPS);return}
    const j=i-IL,sg=Math.floor(j/VPER),jj=j%VPER,kB=Math.min(sg+1,N-1),t=jj<VPER-VFADE||sg===N-1?0:(jj-(VPER-VFADE)+1)/(VFADE+1);
    x.setTransform(kx,0,0,ky,0,0);draw(sg,kB,t)};
   const onP=p=>{b.textContent='Kodlanmoqda '+Math.round(p*100)+'%'};
-  let blob=null;
-  if(window.VideoEncoder&&window.VideoFrame&&typeof Mp4Muxer!=='undefined'){try{blob=await encodeMP4(x,total,at,onP,rate(CW,CH))}catch(e){console.warn('WebCodecs ishlamadi, zaxira usul:',e);blob=null}}
-  if(!blob){b.textContent='Real vaqtda yozilmoqda…';blob=await recordVideo(x,total,at,onP,10e6)}
+  let blob=null,abuf=null,aud=null;
+  b.textContent='Musiqa…';abuf=await loadMusic();
+  if(!abuf)alert('haroratlar.mp3 topilmadi yoki o‘qilmadi (index.html bilan bir papkada bo‘lsin). Video ovozsiz yuklanadi.');
+  else{try{aud=await encodeAudio(await mixMusic(abuf,total/VFPS))}catch(e){console.warn('Audio kodlanmadi:',e);aud=null}}
+  // ovoz bor bo‘lsa: tez usul faqat AAC kodlash ishlasa; aks holda ovozli zaxira usul (real vaqtda)
+  if((!abuf||aud)&&window.VideoEncoder&&window.VideoFrame&&typeof Mp4Muxer!=='undefined'){
+   try{blob=await encodeMP4(x,total,at,onP,rate(CW,CH),aud)}catch(e){console.warn('WebCodecs ishlamadi, zaxira usul:',e);blob=null}}
+  if(!blob){b.textContent='Real vaqtda yozilmoqda…';blob=await recordVideo(x,total,at,onP,10e6,abuf)}
   const ext=/mp4/.test(blob.type)?'mp4':'webm',a=document.createElement('a');
   a.href=URL.createObjectURL(blob);a.download='harorat-xaritasi.'+ext;document.body.appendChild(a);a.click();a.remove();
   if(ext=='webm')alert("Bu brauzer MP4 yoza olmadi, WebM saqlandi. MP4 uchun yangi Chrome ishlating.");
  }catch(e){alert(e.message||e)}
  finally{b.disabled=false;b.innerHTML="⬇ MP4<small>butun O'zbekiston</small>";render(+sl().value);startPlay()}
 }
-loadGeo().then(()=>fetch('data.json?t='+Date.now())).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
- D=d;setRange();const s=sl();s.max=d.steps.length-1;
+loadGeo().then(()=>fetch('dem.json?t='+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null)).then(dm=>{DEM=dm;return fetch('data.json?t='+Date.now())}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+ D=d;prepRelief();setRange();const s=sl();s.max=d.steps.length-1;
  const now=Date.now();let k=0;d.steps.forEach((t,i)=>{if(new Date(t).getTime()<=now)k=i});s.value=k;render(k);
  s.oninput=()=>{stopPlay();render(+s.value)};
  document.getElementById('play').onclick=()=>timer?stopPlay():startPlay();
