@@ -1,5 +1,5 @@
 """data/ papkasini yaratadi: weather.json (har safar), regions va districts (bir marta)."""
-import json, os, time, urllib.request
+import json, math, os, time, urllib.request
 from statistics import median
 from datetime import datetime, timezone, timedelta
 
@@ -37,30 +37,36 @@ def weather():
     used = [m for m in MODELS
             if any(v is not None for v in j[0]["hourly"].get(f"temperature_2m_{m}", []))]
     print("Ishlagan modellar:", ", ".join(used))
-    d = dict(updated=now, models=used, lats=lats, lons=lons, steps=[], values=[], feel=[], precip=[], type=[])
+    d = dict(updated=now, models=used, lats=lats, lons=lons, steps=[], values=[], feel=[], precip=[], type=[], tmin=[], tmax=[])
     for h in range(0, 72, 3):
         d["steps"].append(j[0]["hourly"]["time"][h])
         ix = [h + 1, h + 2, min(h + 3, 71)]
-        T, F, P, Y = [], [], [], []
+        T, F, P, Y, LO, HI = [], [], [], [], [], []
         for p in j:
             q = p["hourly"]
             def series(var, idx):  # har bir model bo'yicha 3 soatlik qiymatlar
                 rows = ([q.get(f"{var}_{m}", [None] * 72)[i] for i in idx] for m in MODELS)
                 return [r for r in rows if None not in r]
-            t = series("temperature_2m", range(h, h + 3))
-            f = series("apparent_temperature", range(h, h + 3))
+            t = series("temperature_2m", [h])
+            f = series("apparent_temperature", [h])
             r = series("precipitation", ix)
-            if min(len(t), len(f), len(r)) < 3:
+            w = series("temperature_2m", range(h, min(h + 4, 72)))  # 3 soatlik oraliq
+            if min(len(t), len(f), len(r), len(w)) < 3:
                 raise RuntimeError("3 tadan kam model javob berdi")
-            T.append(round(median(sum(x) / 3 for x in t), 1))
-            F.append(round(median(sum(x) / 3 for x in f), 1))
+            T.append(round(median(x[0] for x in t), 1))
+            F.append(round(median(x[0] for x in f), 1))
             P.append(round(median(sum(x) for x in r), 2))
+            # min va max 5 gradusli chegaralarga yaxlitlanadi
+            lo = math.floor(median(min(x) for x in w) / 5) * 5
+            hi = math.ceil(median(max(x) for x in w) / 5) * 5
+            LO.append(lo)
+            HI.append(max(hi, lo + 5))
             kinds = [kind(c) for c in series("weather_code", ix)]
             wet = [k for k in kinds if k]
             # momaqaldiroq: kamida 2 model; boshqa tur: ko'pchilik tanlagani
             Y.append(5 if kinds.count(5) >= 2 else
                      max(set(wet), key=wet.count) if wet and P[-1] >= 0.1 else 0)
-        for key, row in zip(("values", "feel", "precip", "type"), (T, F, P, Y)):
+        for key, row in zip(("values", "feel", "precip", "type", "tmin", "tmax"), (T, F, P, Y, LO, HI)):
             d[key].append(row)
     save("weather.json", d)
 
