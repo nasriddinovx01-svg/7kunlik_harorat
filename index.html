@@ -66,6 +66,8 @@ const BB=[[37,56],[46,74]],BBB=[[37.17,55.99],[45.59,73.13]];
 map.createPane('iso').style.zIndex=440;map.getPane('iso').style.pointerEvents='none';
 const isoL=L.polyline([],{pane:'iso',interactive:false,color:'#14223a',weight:1,opacity:.55,lineJoin:'round',lineCap:'round',smoothFactor:.6}).addTo(map),isoZ=L.polyline([],{pane:'iso',interactive:false,color:'#0a3d91',weight:1.6,opacity:.9,lineJoin:'round',lineCap:'round',smoothFactor:.6}).addTo(map);
 map.fitBounds(BBB,{padding:[4,4]});map.setMinZoom(Math.max(3,map.getBoundsZoom(BBB)-.5));map.setMaxBounds([[34,52],[49,77]]);
+// ochilganda yaqinroq: ekranni toʻldiradi, lekin chekkalar ortiqcha kesilmaydi
+map.setZoom(Math.min(map.getBoundsZoom(BBB,true),map.getBoundsZoom(BBB)+.75),{animate:false});
 /* ---- Xarita asosi va qidiruv: faqat regions.json, districts.json (ixtiyoriy: mahallas.json). OpenStreetMap / Nominatim kerak emas ---- */
 const GEO={reg:[],dis:[],mah:[],ok:false};let MASK=null,hl=null;
 const NAMEK=['name_uz','NAME_UZ','nameUz','Name_uz','name_lat','name','NAME','Name','shapeName','ADM2_UZ','ADM1_UZ','ADM2_EN','ADM1_EN','NAME_2','NAME_1','tuman','viloyat','district','region','title'],
@@ -192,13 +194,19 @@ function contours(k){D._v=D.values[k];const st=.05,m=Math.round(9/st)+1,n=Math.r
  return{lines:res,labs}}
 // xarita aniqligi: ekrandagi haqiqiy piksel soniga moslanadi (zoom va retina ekranlar uchun), ijro paytida yengilroq
 function siteW(){const a=map.latLngToContainerPoint(BB[0]),b=map.latLngToContainerPoint(BB[1]),need=Math.abs(b.x-a.x)*(window.devicePixelRatio||1),T=[1080,1440,1920,2400],w=T.find(t=>t>=need)||2400;return timer?Math.min(w,1440):w}
+// nuqtadagi harorat: avval modelning oʻzidan (aniq koordinata va balandlik uchun), boʻlmasa data.json toʻridan
+const MODEL='ecmwf_ifs025',MOD=new Map(),mkey=(la,lo)=>(+la).toFixed(3)+','+(+lo).toFixed(3);
+async function loadModel(P){P=P.filter(p=>!MOD.has(mkey(p[0],p[1])));if(!P.length)return;
+ try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+P.map(p=>p[0]).join(',')+'&longitude='+P.map(p=>p[1]).join(',')+'&hourly=temperature_2m&models='+MODEL+'&past_days=1&forecast_days=10&timezone=Asia%2FTashkent');if(!r.ok)throw r.status;
+  [].concat(await r.json()).forEach((j,n)=>MOD.set(mkey(P[n][0],P[n][1]),new Map(j.hourly.time.map((t,i)=>[t.slice(0,13),j.hourly.temperature_2m[i]]))))}catch(e){console.warn('Model olinmadi, toʻrdan hisoblanadi',e)}}
+function pv(la,lo,k){const m=MOD.get(mkey(la,lo)),v=m&&m.get(String(D.steps[k]).slice(0,13));if(v!=null)return v;const old=D._v;D._v=D.values[k];const x=val(la,lo);D._v=old;return x}
 function render(k){const i=info(k);
  document.getElementById('time').textContent=i.time;document.getElementById('date').textContent=i.date;document.getElementById('title').textContent=i.title;
  const hc=heat(k,siteW()),url=hc.toDataURL();
  if(overlay)overlay.setUrl(url);else{overlay=L.imageOverlay(url,BB,{opacity:1}).addTo(map);if(!GEO.ok){const bo=L.imageOverlay('border.png',BBB).addTo(map);bo.on('error',()=>map.removeLayer(bo))}}
  const C=contours(k);isoL.setLatLngs(C.lines.filter(o=>o.v!==0).flatMap(o=>o.lines));isoZ.setLatLngs(C.lines.filter(o=>o.v===0).flatMap(o=>o.lines));
  marks.forEach(m=>map.removeLayer(m));D._v=D.values[k];
- marks=REG.map(r=>{const v=val(r[1],r[2]);return L.marker([r[1],r[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="lbl${r[3]?' sm':''}">${r[0]}${v==null?'':'<br><b>'+Math.round(v)+'°</b>'}</div>`})}).addTo(map)});
+ marks=REG.map(r=>{const v=pv(r[1],r[2],k);return L.marker([r[1],r[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="lbl${r[3]?' sm':''}">${r[0]}${v==null?'':'<br><b>'+Math.round(v)+'°</b>'}</div>`})}).addTo(map)});
  marks=marks.concat(C.labs.map(r=>L.marker([r[0],r[1]],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="iso">${r[2]}</div>`})}).addTo(map)));
  if(pt)drawMg(k)}
 // masshtabga qarab: izoliniya ingichkalashadi, tuman chegaralari asta-sekin ochiladi
@@ -214,10 +222,10 @@ function startPlay(){if(timer)return;document.getElementById('play').textContent
 function stopPlay(){const was=!!timer;if(timer){clearInterval(timer);timer=null}document.getElementById('play').textContent='▶';if(was&&D)setTimeout(()=>render(+sl().value),0)}
 let pt=null,ptM=null,ptName='';
 async function setPt(la,lo,nm){pt=[la,lo];if(ptM)map.removeLayer(ptM);ptM=L.marker(pt,{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="pin"><span class="n"></span><b></b></div>'})}).addTo(map);
- ptName=nm||la.toFixed(2)+', '+lo.toFixed(2);drawMg(+sl().value);
+ ptName=nm||la.toFixed(2)+', '+lo.toFixed(2);drawMg(+sl().value);loadModel([[la,lo]]).then(()=>drawMg(+sl().value));
  if(!nm){const q=locate(la,lo);if(q.d)ptName=q.d.name;else if(q.r)ptName=q.r.name;drawMg(+sl().value)}}
 let LOGO=null;loadImg('logo.png').then(i=>{LOGO=i});
-const mgSeries=()=>D.values.map((_,i)=>{D._v=D.values[i];return val(pt[0],pt[1])});
+const mgSeries=()=>D.values.map((_,i)=>pv(pt[0],pt[1],i));
 function drawMgTo(cv,W,H,k,o){o=o||{};const px=o.px||1,x=cv.getContext('2d'),S=o.S||mgSeries(),n=D.steps.length,br=!!o.brand;cv.width=Math.round(W*px);cv.height=Math.round(H*px);x.setTransform(px,0,0,px,0,0);
  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#16294f');g.addColorStop(1,'#0e1a33');x.fillStyle=g;x.fillRect(0,0,W,H);
  const ok=S.filter(v=>v!=null);if(!ok.length)return;
@@ -239,7 +247,7 @@ function drawMgTo(cv,W,H,k,o){o=o||{};const px=o.px||1,x=cv.getContext('2d'),S=o
   x.textAlign='center';x.fillStyle='#ffd27a';x.font='bold '+(13*fs)+'px system-ui';x.fillText(Math.round(mx)+'°',X(ix),Y(mx)-10);x.fillStyle='#8fd0ff';x.fillText(Math.round(mn)+'°',X(d*8+S.slice(d*8,d*8+8).indexOf(mn)),Y(mn)+20*fs)}
  if(br){x.textAlign='left';x.fillStyle='#8a97b5';x.font='13px system-ui,Arial';x.fillText('Yangilangan: '+D.updated.replace('T',' ').slice(0,16)+' (Toshkent) · ko‘p modelli prognoz',L0,H-14)}}
 function drawMg(k){const cv=document.getElementById('mg');
- {const e=ptM&&ptM.getElement();D._v=D.values[k];const v=val(pt[0],pt[1]);if(e){e.querySelector('.n').textContent=ptName;e.querySelector('b').textContent=v==null?'–':Math.round(v)+'°'}}
+ {const e=ptM&&ptM.getElement();const v=pv(pt[0],pt[1],k);D._v=D.values[k];if(e){e.querySelector('.n').textContent=ptName;e.querySelector('b').textContent=v==null?'–':Math.round(v)+'°'}}
  const S=mgSeries();D._v=D.values[k];const ok=S.filter(v=>v!=null);
  document.getElementById('mgt').textContent=ok.length?'Meteogramma: '+ptName:'Bu nuqta xarita hududidan tashqarida';
  if(!ok.length){const x=cv.getContext('2d');x.fillStyle='#14264a';x.fillRect(0,0,cv.width,cv.height);return}
@@ -428,7 +436,7 @@ async function exportVideo(){
    x.drawImage(lines,0,TOP,W,MH);if(bim){const bl=(55.99-56)/18*W,br=(73.13-56)/18*W,bt=TOP+(y1-merc(45.59))/(y1-y0)*MH,bb=TOP+(y1-merc(37.17))/(y1-y0)*MH;x.drawImage(bim,bl,bt,br-bl,bb-bt)}
    drawIso(A.c,B?1-t:1);if(B)drawIso(B.c,t);
    x.textAlign='center';x.lineJoin='round';x.lineWidth=3;x.strokeStyle='#fff';x.fillStyle='#111';
-   REG.forEach(r=>{const px=(r[2]-56)/18*W,py=TOP+(y1-merc(r[1]))/(y1-y0)*MH,v=vv(r[1],r[2]);
+   REG.forEach(r=>{const px=(r[2]-56)/18*W,py=TOP+(y1-merc(r[1]))/(y1-y0)*MH,a0=pv(r[1],r[2],kA),v=kB!==kA&&a0!=null?a0+(pv(r[1],r[2],kB)-a0)*t:a0;
     x.font='bold 11px system-ui,Arial';x.strokeText(r[0],px,py);x.fillText(r[0],px,py);
     if(v!=null){x.font='bold 13px system-ui,Arial';x.strokeText(Math.round(v)+'°',px,py+14);x.fillText(Math.round(v)+'°',px,py+14)}});
    x.font='bold 30px system-ui,Arial';const tw=x.measureText(i.time).width+24;rr(x,W-12-tw,TOP+12,tw,46,12,'rgba(255,255,255,.96)');x.fillStyle='#111';x.fillText(i.time,W-12-tw/2,TOP+45);
@@ -470,6 +478,6 @@ loadGeo().then(()=>fetch('dem.json?t='+Date.now()).then(r=>r.ok?r.json():null).c
  document.getElementById('loc').onclick=()=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],9);setPt(p.coords.latitude,p.coords.longitude)},()=>alert('Lokatsiyaga ruxsat bering'),{enableHighAccuracy:true,timeout:15000}):alert('Brauzer lokatsiyani qo\'llamaydi');
  document.getElementById('mgdl').onclick=downloadMg;
  document.getElementById('info').textContent='Yangilangan: '+d.updated.replace('T',' ').slice(0,16)+' (Toshkent) · Ko\'p modelli prognoz · Yangilanish: 10:10 va 18:10'+(GEO.ok?'':' · ⚠ regions.json / districts.json topilmadi');
- startPlay();
+ startPlay();loadModel(REG.map(r=>[r[1],r[2]])).then(()=>render(+sl().value));
 }).catch(()=>{document.getElementById('title').textContent="Ma'lumot topilmadi. GitHub → Actions → Run workflow bosing."});
 </script></body></html>
