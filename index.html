@@ -195,11 +195,19 @@ function contours(k){D._v=D.values[k];const st=.05,m=Math.round(9/st)+1,n=Math.r
 // xarita aniqligi: ekrandagi haqiqiy piksel soniga moslanadi (zoom va retina ekranlar uchun), ijro paytida yengilroq
 function siteW(){const a=map.latLngToContainerPoint(BB[0]),b=map.latLngToContainerPoint(BB[1]),need=Math.abs(b.x-a.x)*(window.devicePixelRatio||1),T=[1080,1440,1920,2400],w=T.find(t=>t>=need)||2400;return timer?Math.min(w,1440):w}
 // nuqtadagi harorat: avval modelning oʻzidan (aniq koordinata va balandlik uchun), boʻlmasa data.json toʻridan
-const MODEL='ecmwf_ifs025',MOD=new Map(),mkey=(la,lo)=>(+la).toFixed(3)+','+(+lo).toFixed(3);
+const MODELS=['ecmwf_ifs025','ecmwf_aifs025_single','icon_global','gfs_global'],MOD=new Map(),mkey=(la,lo)=>(+la).toFixed(3)+','+(+lo).toFixed(3);
+const med=a=>{a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2};
+// koʻp modelli (4 ta model) mediana: har bir model 3 soatlik oʻrtacha (data.json bilan bir xil usul), keyin modellar medianasi
 async function loadModel(P){P=P.filter(p=>!MOD.has(mkey(p[0],p[1])));if(!P.length)return;
- try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+P.map(p=>p[0]).join(',')+'&longitude='+P.map(p=>p[1]).join(',')+'&hourly=temperature_2m&models='+MODEL+'&past_days=1&forecast_days=10&timezone=Asia%2FTashkent');if(!r.ok)throw r.status;
-  [].concat(await r.json()).forEach((j,n)=>MOD.set(mkey(P[n][0],P[n][1]),new Map(j.hourly.time.map((t,i)=>[t.slice(0,13),j.hourly.temperature_2m[i]]))))}catch(e){console.warn('Model olinmadi, toʻrdan hisoblanadi',e)}}
-function pv(la,lo,k){const m=MOD.get(mkey(la,lo)),v=m&&m.get(String(D.steps[k]).slice(0,13));if(v!=null)return v;const old=D._v;D._v=D.values[k];const x=val(la,lo);D._v=old;return x}
+ const d0=String(D.steps[0]).slice(0,10),d1=String(D.steps[D.steps.length-1]).slice(0,10);
+ for(let c=0;c<P.length;c+=40){const Q=P.slice(c,c+40);
+  try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+Q.map(p=>p[0]).join(',')+'&longitude='+Q.map(p=>p[1]).join(',')+'&hourly=temperature_2m&models='+MODELS.join(',')+'&start_date='+d0+'&end_date='+d1+'&timezone=Asia%2FTashkent');if(!r.ok)throw r.status;
+   [].concat(await r.json()).forEach((j,n)=>{const h=j.hourly,ser=MODELS.map(m=>h['temperature_2m_'+m]).filter(Boolean),ix=new Map(h.time.map((t,i)=>[t,i])),out=new Map();
+    D.steps.forEach(st=>{const i=ix.get(String(st).slice(0,16));if(i==null)return;const mv=[];
+     for(const sr of ser){const w=[sr[i],sr[i+1],sr[i+2]].filter(x=>x!=null);if(w.length)mv.push(w.reduce((x,y)=>x+y,0)/w.length)}
+     if(mv.length>=2)out.set(String(st),med(mv))});
+    MOD.set(mkey(Q[n][0],Q[n][1]),out)})}catch(e){console.warn('Modellar olinmadi, toʻrdan hisoblanadi',e)}}}
+function pv(la,lo,k){const m=MOD.get(mkey(la,lo)),v=m&&m.get(String(D.steps[k]));if(v!=null)return v;const old=D._v;D._v=D.values[k];const x=val(la,lo);D._v=old;return x}
 function render(k){const i=info(k);
  document.getElementById('time').textContent=i.time;document.getElementById('date').textContent=i.date;document.getElementById('title').textContent=i.title;
  const hc=heat(k,siteW()),url=hc.toDataURL();
