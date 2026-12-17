@@ -22,14 +22,21 @@ members = {}  # nom -> [step][point] qiymat yoki None
 
 
 def get(url, tries=5):
+    """Tarmoq xatolari (SSL handshake timeout, uzilish, 429/5xx) bo'lsa kutib qayta uriniladi."""
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "uz-weather-map/1.0"})
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and i < tries - 1:
                 time.sleep(30 * (i + 1))   # limitga tegsa kutib qayta urinadi
+                continue
+            raise
+        except (urllib.error.URLError, OSError) as e:   # jumladan ssl/timeout
+            if i < tries - 1:
+                print("  tarmoq xatosi, qayta uriniladi (%d/%d): %s" % (i + 1, tries - 1, e))
+                time.sleep(30 * (i + 1))
                 continue
             raise
 
