@@ -62,6 +62,9 @@ for m in MODELS:
         print("XATO", m, e)
     time.sleep(2)
 
+if len(members) < 3:   # mediana kamida 3 modeldan bo'lsin; aks holda eski data.json saqlanib qoladi
+    sys.exit("Faqat %d ta model javob berdi (kamida 3 kerak): %s" % (len(members), list(members)))
+
 key = os.environ.get("OWM_KEY", "").strip()
 if key:
     grid = [[None] * len(PTS) for _ in STEPS]
