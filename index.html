@@ -25,6 +25,7 @@ header{display:flex;gap:12px;align-items:center}#logo{width:46px;height:46px;bor
 #legtk{position:relative;height:18px;margin-top:5px;font-size:12px;color:#b8c4dc}#legtk span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
 #mg{width:100%;height:auto;border-radius:10px;display:block;margin-top:8px}#mgt{font-size:15px;font-weight:700}
 .panel{max-width:760px;margin:auto}
+.rgn{white-space:nowrap;position:absolute;transform:translate(-50%,-50%);font:italic 600 12px system-ui;color:#33415c;text-shadow:0 0 3px #fff,0 0 3px #fff}
 .iso{white-space:nowrap;position:absolute;transform:translate(-50%,-50%);font:700 11px system-ui;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 header{padding:8px 12px 6px}#logo{width:32px;height:32px}#ttl{font-weight:700;font-size:14px;letter-spacing:.5px}#sub{font-size:12px;color:#8fb4ff}
 .tb{display:flex;gap:8px;padding:0 12px 10px;align-items:stretch}.sw{flex:1;position:relative}#q{width:100%;height:100%;min-height:44px;border-radius:10px;border:0;padding:0 12px;font-size:15px}
@@ -41,7 +42,7 @@ header{padding:8px 12px 6px}#logo{width:32px;height:32px}#ttl{font-weight:700;fo
 <div id="title">Yuklanmoqda…</div>
 <div class="row"><button id="play">⏸</button><input id="slider" type="range" min="0" max="0" value="0"></div>
 <div class="leg"><div style="font-size:13px;color:#aab">Harorat, °C (3 soatlik o'rtacha)</div><div id="legbar"></div><div id="legtk"></div></div>
-<div class="mg"><div id="mgt">Meteogramma: xaritani bosing, mahalla qidiring yoki 📍 ni bosing</div><canvas id="mg" width="720" height="300"></canvas><div class="row"><button id="mgdl" hidden>⬇ Meteogramma PNG (yuqori sifat)</button></div></div>
+<div class="mg"><div id="mgt">Meteogramma: xaritani bosing, mahalla qidiring yoki 📍 ni bosing</div><canvas id="mg" width="720" height="380"></canvas><div class="row"><button id="mgdl" hidden>⬇ Meteogramma PNG (yuqori sifat)</button></div></div>
 <div id="info"></div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
@@ -61,10 +62,17 @@ const MON=['yan','fev','mar','apr','may','iyn','iyl','avg','sen','okt','noy','de
  WDL=['yakshanba','dushanba','seshanba','chorshanba','payshanba','juma','shanba'],
  MONL=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const map=L.map('map',{zoomControl:true,preferCanvas:true,attributionControl:false,zoomSnap:.25,zoomDelta:.5,maxZoom:13}).setView([41.4,64.5],5.5);
-const REG=[["Qoraqalpog'iston R.",42.46,59.61],["Xorazm",41.55,60.63],["Navoiy",40.10,65.37],["Buxoro",39.77,64.42],["Samarqand",39.65,66.96],["Qashqadaryo",38.86,65.79],["Surxondaryo",37.22,67.28],["Jizzax",40.12,67.84],["Sirdaryo",40.49,68.78],["Toshkent",41.31,69.28],["Namangan",41.0,71.67],["Andijon",40.78,72.34],["Farg'ona",40.38,71.78]];
+// [markaziy shahar, kenglik, uzunlik, viloyat, viloyat yozuvi kengligi, uzunligi]
+const REG=[["Nukus",42.46,59.61,"Qoraqalpog'iston R.",43.4,58.4],["Urganch",41.55,60.63,"Xorazm",41.15,60.9],["Navoiy",40.10,65.37,"Navoiy",41.7,64.2],["Buxoro",39.77,64.42,"Buxoro",40.4,63.1],["Samarqand",39.65,66.96,"Samarqand",40.05,66.2],["Qarshi",38.86,65.79,"Qashqadaryo",38.8,66.6],["Termiz",37.22,67.28,"Surxondaryo",38.1,67.6],["Jizzax",40.12,67.84,"Jizzax",40.6,67.3],["Guliston",40.49,68.78,"Sirdaryo",40.8,68.6],["Toshkent",41.31,69.28,"Toshkent v.",41.0,70.0],["Namangan",41.0,71.67,"Namangan",41.3,71.2],["Andijon",40.78,72.34,"Andijon",40.7,72.7],["Farg'ona",40.38,71.78,"Farg'ona",40.3,71.0]];
+const rng=v=>{const b=Math.floor(v/5)*5;return b+'…'+(b+5)};
+// yozuvlarni ustma-ust tushirmay joylash: avval shaharlar, keyin viloyat nomlari, oxirida izoliniya yozuvlari
+function placer(){const B=[];return(x,y,w,h,offs)=>{for(const[dx,dy]of offs){const r=[x+dx-w/2,y+dy-h/2,x+dx+w/2,y+dy+h/2];if(!B.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1])){B.push(r);return[x+dx,y+dy]}}return null}}
+const CITY_OFF=[[0,0],[0,-28],[0,28],[-46,0],[46,0],[-42,-28],[42,28],[42,-28],[-42,28]],REG_OFF=[[0,0],[0,-18],[0,18],[-30,0],[30,0],[0,-34],[0,34]]
 const BB=[[37,56],[46,74]],BBB=[[37.17,55.99],[45.59,73.13]];
 map.createPane('iso').style.zIndex=440;map.getPane('iso').style.pointerEvents='none';
-const isoL=L.polyline([],{pane:'iso',interactive:false,color:'#14223a',weight:1,opacity:.55,lineJoin:'round',lineCap:'round',smoothFactor:.6}).addTo(map),isoZ=L.polyline([],{pane:'iso',interactive:false,color:'#0a3d91',weight:1.6,opacity:.9,lineJoin:'round',lineCap:'round',smoothFactor:.6}).addTo(map);
+// Leaflet nuqtalarni butun pikselga yaxlitlaydi (chiziq zinapoya bo‘lib qoladi): izoliniyalar uchun yaxlitlashsiz proyeksiya
+const Iso=L.Polyline.extend({_projectLatlngs(ll,res,pb){if(ll[0] instanceof L.LatLng){const o=this._map.getPixelOrigin(),r=ll.map(q=>this._map.project(q).subtract(o));r.forEach(q=>pb.extend(q));res.push(r)}else ll.forEach(a=>this._projectLatlngs(a,res,pb))}});
+const isoL=new Iso([],{pane:'iso',interactive:false,color:'#14223a',weight:1,opacity:.55,lineJoin:'round',lineCap:'round',smoothFactor:.3}).addTo(map),isoZ=new Iso([],{pane:'iso',interactive:false,color:'#0a3d91',weight:1.6,opacity:.9,lineJoin:'round',lineCap:'round',smoothFactor:.3}).addTo(map);
 map.fitBounds(BBB,{padding:[4,4]});map.setMinZoom(Math.max(3,map.getBoundsZoom(BBB)-.5));map.setMaxBounds([[34,52],[49,77]]);
 // ochilganda yaqinroq: ekranni toʻldiradi, lekin chekkalar ortiqcha kesilmaydi
 map.setZoom(Math.min(map.getBoundsZoom(BBB,true),map.getBoundsZoom(BBB)+.75),{animate:false});
@@ -195,7 +203,7 @@ function contours(k){D._v=D.values[k];const st=.05,m=Math.round(9/st)+1,n=Math.r
 // xarita aniqligi: ekrandagi haqiqiy piksel soniga moslanadi (zoom va retina ekranlar uchun), ijro paytida yengilroq
 function siteW(){const a=map.latLngToContainerPoint(BB[0]),b=map.latLngToContainerPoint(BB[1]),need=Math.abs(b.x-a.x)*(window.devicePixelRatio||1),T=[1080,1440,1920,2400],w=T.find(t=>t>=need)||2400;return timer?Math.min(w,1440):w}
 // nuqtadagi harorat: avval modelning oʻzidan (aniq koordinata va balandlik uchun), boʻlmasa data.json toʻridan
-const MODELS=['ecmwf_ifs025','ecmwf_aifs025_single','icon_global','gfs_global'],MOD=new Map(),mkey=(la,lo)=>(+la).toFixed(3)+','+(+lo).toFixed(3);
+const MODELS=['ecmwf_ifs025','ecmwf_aifs025_single','icon_global','gfs_global'],MOD=new Map(),DAY=new Map(),mkey=(la,lo)=>(+la).toFixed(3)+','+(+lo).toFixed(3);
 const med=a=>{a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2};
 // koʻp modelli (4 ta model) mediana: har bir model 3 soatlik oʻrtacha (data.json bilan bir xil usul), keyin modellar medianasi
 async function loadModel(P){P=P.filter(p=>!MOD.has(mkey(p[0],p[1])));if(!P.length)return;
@@ -206,7 +214,8 @@ async function loadModel(P){P=P.filter(p=>!MOD.has(mkey(p[0],p[1])));if(!P.lengt
     D.steps.forEach(st=>{const i=ix.get(String(st).slice(0,16));if(i==null)return;const mv=[];
      for(const sr of ser){const w=[sr[i],sr[i+1],sr[i+2]].filter(x=>x!=null);if(w.length)mv.push(w.reduce((x,y)=>x+y,0)/w.length)}
      if(mv.length>=2)out.set(String(st),med(mv))});
-    MOD.set(mkey(Q[n][0],Q[n][1]),out)})}catch(e){console.warn('Modellar olinmadi, toʻrdan hisoblanadi',e)}}}
+    const days=new Map();for(const d of new Set(h.time.map(t=>t.slice(0,10)))){const hi=[],lo=[];for(const sr of ser){const w=sr.filter((v,i)=>v!=null&&h.time[i].startsWith(d));if(w.length>=20){hi.push(Math.max(...w));lo.push(Math.min(...w))}}if(hi.length>=2)days.set(d,[med(hi),med(lo)])}
+    DAY.set(mkey(Q[n][0],Q[n][1]),days);MOD.set(mkey(Q[n][0],Q[n][1]),out)})}catch(e){console.warn('Modellar olinmadi, toʻrdan hisoblanadi',e)}}}
 function pv(la,lo,k){const m=MOD.get(mkey(la,lo)),v=m&&m.get(String(D.steps[k]));if(v!=null)return v;const old=D._v;D._v=D.values[k];const x=val(la,lo);D._v=old;return x}
 function render(k){const i=info(k);
  document.getElementById('time').textContent=i.time;document.getElementById('date').textContent=i.date;document.getElementById('title').textContent=i.title;
@@ -214,8 +223,10 @@ function render(k){const i=info(k);
  if(overlay)overlay.setUrl(url);else{overlay=L.imageOverlay(url,BB,{opacity:1}).addTo(map);if(!GEO.ok){const bo=L.imageOverlay('border.png',BBB).addTo(map);bo.on('error',()=>map.removeLayer(bo))}}
  const C=contours(k);isoL.setLatLngs(C.lines.filter(o=>o.v!==0).flatMap(o=>o.lines));isoZ.setLatLngs(C.lines.filter(o=>o.v===0).flatMap(o=>o.lines));
  marks.forEach(m=>map.removeLayer(m));D._v=D.values[k];
- marks=REG.map(r=>{const v=pv(r[1],r[2],k);return L.marker([r[1],r[2]],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="lbl${r[3]?' sm':''}">${r[0]}${v==null?'':'<br><b>'+Math.round(v)+'°</b>'}</div>`})}).addTo(map)});
- marks=marks.concat(C.labs.map(r=>L.marker([r[0],r[1]],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="iso">${r[2]}</div>`})}).addTo(map)));
+ marks=[];const put=placer(),add=(at,cls,html)=>{if(at)marks.push(L.marker(map.containerPointToLatLng(at),{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="${cls}">${html}</div>`})}).addTo(map))},P=(la,lo)=>map.latLngToContainerPoint([la,lo]);
+ REG.forEach(r=>{const v=pv(r[1],r[2],k),q=P(r[1],r[2]),t=v==null?'':rng(v),w=Math.max(r[0].length*7,t.length*8)+4;add(put(q.x,q.y,w,28,CITY_OFF),'lbl',r[0]+(t&&'<br><b>'+t+'</b>'))});
+ REG.forEach(r=>{const q=P(r[4],r[5]);add(put(q.x,q.y,r[3].length*7.2+4,14,REG_OFF),'rgn',r[3])});
+ C.labs.forEach(l=>{const q=P(l[0],l[1]);add(put(q.x,q.y,l[2].length*7,14,[[0,0]]),'iso',l[2])});
  if(pt)drawMg(k)}
 // masshtabga qarab: izoliniya ingichkalashadi, tuman chegaralari asta-sekin ochiladi
 function applyZoom(){const z=map.getZoom(),w=Math.max(.45,Math.min(1.2,1.2-(z-5.5)*.14));isoL.setStyle({weight:w});isoZ.setStyle({weight:w*1.5});
@@ -237,7 +248,7 @@ const mgSeries=()=>D.values.map((_,i)=>pv(pt[0],pt[1],i));
 function drawMgTo(cv,W,H,k,o){o=o||{};const px=o.px||1,x=cv.getContext('2d'),S=o.S||mgSeries(),n=D.steps.length,br=!!o.brand;cv.width=Math.round(W*px);cv.height=Math.round(H*px);x.setTransform(px,0,0,px,0,0);
  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#16294f');g.addColorStop(1,'#0e1a33');x.fillStyle=g;x.fillRect(0,0,W,H);
  const ok=S.filter(v=>v!=null);if(!ok.length)return;
- const L0=br?58:40,R0=br?26:14,T0=br?124:48,B0=br?70:44,lo=Math.floor(Math.min(...ok)/4)*4-4,hi=Math.ceil(Math.max(...ok)/4)*4+4,X=i=>L0+(W-L0-R0)*i/(n-1),Y=v=>T0+(H-T0-B0)*(hi-v)/(hi-lo),fs=br?1.2:1;
+ const L0=br?58:40,R0=br?26:14,T0=br?124:48,B0=br?142:112,lo=Math.floor(Math.min(...ok)/4)*4-4,hi=Math.ceil(Math.max(...ok)/4)*4+4,X=i=>L0+(W-L0-R0)*i/(n-1),Y=v=>T0+(H-T0-B0)*(hi-v)/(hi-lo),fs=br?1.2:1;
  x.textBaseline='alphabetic';
  if(br){if(LOGO){const r=Math.min(70/LOGO.width,70/LOGO.height);x.drawImage(LOGO,24+(70-LOGO.width*r)/2,20+(70-LOGO.height*r)/2,LOGO.width*r,LOGO.height*r)}
   x.textAlign='left';x.fillStyle='#fff';x.font='800 30px system-ui,Arial';x.fillText(ptName,110,52,W-136);x.fillStyle='#8fb4ff';x.font='600 17px system-ui,Arial';x.fillText('Meteogramma · 7 kunlik harorat prognozi',110,78);x.fillStyle='#9db3ca';x.font='15px system-ui,Arial';x.fillText(CH_NAME+' · '+CH_TAG,110,102)}
@@ -251,15 +262,19 @@ function drawMgTo(cv,W,H,k,o){o=o||{};const px=o.px||1,x=cv.getContext('2d'),S=o
  if(!o.noCursor){x.strokeStyle='#f3b94a';x.lineWidth=2;x.beginPath();x.moveTo(X(k),T0);x.lineTo(X(k),H-B0);x.stroke()}
  path();x.strokeStyle='#fff';x.lineWidth=2.6;x.lineJoin='round';x.stroke();
  S.forEach((v,i)=>{if(v==null)return;x.fillStyle='rgb('+col(bd(v)*2+1).map(Math.round)+')';x.beginPath();x.arc(X(i),Y(v),3.4*(br?1.1:1),0,7);x.fill()});
- for(let d=0;d*8<n;d++){const a=S.slice(d*8,d*8+8).filter(v=>v!=null);if(!a.length)continue;const mx=Math.max(...a),mn=Math.min(...a),ix=d*8+S.slice(d*8,d*8+8).indexOf(mx);
-  x.textAlign='center';x.fillStyle='#ffd27a';x.font='bold '+(13*fs)+'px system-ui';x.fillText(Math.round(mx)+'°',X(ix),Y(mx)-10);x.fillStyle='#8fd0ff';x.fillText(Math.round(mn)+'°',X(d*8+S.slice(d*8,d*8+8).indexOf(mn)),Y(mn)+20*fs)}
+ // kunlik maks / min: soatlik ma'lumotdan (bo‘lmasa 3 soatlik o‘rtachalardan, "≈" bilan)
+ const G=new Map();D.steps.forEach((t,i)=>{const d=String(t).slice(0,10);if(!G.has(d))G.set(d,[]);G.get(d).push(i)});
+ const ty=H-B0+(br?50:44);x.font='bold '+(13*fs)+'px system-ui';x.textAlign='left';x.fillStyle='#ffd27a';x.fillText('maks',6,ty);x.fillStyle='#8fd0ff';x.fillText('min',6,ty+24*fs);
+ x.textAlign='center';x.font='bold '+(15*fs)+'px system-ui';
+ for(const[d,ix]of G){let e=(DAY.get(mkey(pt[0],pt[1]))||new Map()).get(d),ap='';if(!e){const a=ix.map(i=>S[i]).filter(v=>v!=null);if(a.length<4)continue;e=[Math.max(...a),Math.min(...a)];ap='≈'}
+  const cx=Math.max(L0+18,Math.min(W-R0-12,(X(ix[0])+X(ix[ix.length-1]))/2));x.fillStyle='#ffd27a';x.fillText(ap+Math.round(e[0])+'°',cx,ty);x.fillStyle='#8fd0ff';x.fillText(ap+Math.round(e[1])+'°',cx,ty+24*fs)}
  if(br){x.textAlign='left';x.fillStyle='#8a97b5';x.font='13px system-ui,Arial';x.fillText('Yangilangan: '+D.updated.replace('T',' ').slice(0,16)+' (Toshkent) · ko‘p modelli prognoz',L0,H-14)}}
 function drawMg(k){const cv=document.getElementById('mg');
  {const e=ptM&&ptM.getElement();const v=pv(pt[0],pt[1],k);D._v=D.values[k];if(e){e.querySelector('.n').textContent=ptName;e.querySelector('b').textContent=v==null?'–':Math.round(v)+'°'}}
  const S=mgSeries();D._v=D.values[k];const ok=S.filter(v=>v!=null);
  document.getElementById('mgt').textContent=ok.length?'Meteogramma: '+ptName:'Bu nuqta xarita hududidan tashqarida';
  if(!ok.length){const x=cv.getContext('2d');x.fillStyle='#14264a';x.fillRect(0,0,cv.width,cv.height);return}
- document.getElementById('mgdl').hidden=false;drawMgTo(cv,720,300,k,{px:Math.min(3,Math.max(2,window.devicePixelRatio||2)),S})}
+ document.getElementById('mgdl').hidden=false;drawMgTo(cv,720,380,k,{px:Math.min(3,Math.max(2,window.devicePixelRatio||2)),S})}
 // meteogrammani yuqori sifatli PNG qilib saqlash (logo, nom, nik bilan)
 function downloadMg(){if(!pt)return;const cv=document.createElement('canvas');drawMgTo(cv,900,560,+sl().value,{px:3,S:mgSeries(),brand:true,noCursor:true});
  cv.toBlob(b=>{const d=new Date(),slug=(ptName||'nuqta').normalize('NFKD').replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')||'nuqta',a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='meteogramma_'+slug+'_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'.png';document.body.appendChild(a);a.click();a.remove()},'image/png')}
@@ -444,9 +459,10 @@ async function exportVideo(){
    x.drawImage(lines,0,TOP,W,MH);if(bim){const bl=(55.99-56)/18*W,br=(73.13-56)/18*W,bt=TOP+(y1-merc(45.59))/(y1-y0)*MH,bb=TOP+(y1-merc(37.17))/(y1-y0)*MH;x.drawImage(bim,bl,bt,br-bl,bb-bt)}
    drawIso(A.c,B?1-t:1);if(B)drawIso(B.c,t);
    x.textAlign='center';x.lineJoin='round';x.lineWidth=3;x.strokeStyle='#fff';x.fillStyle='#111';
-   REG.forEach(r=>{const px=(r[2]-56)/18*W,py=TOP+(y1-merc(r[1]))/(y1-y0)*MH,a0=pv(r[1],r[2],kA),v=kB!==kA&&a0!=null?a0+(pv(r[1],r[2],kB)-a0)*t:a0;
-    x.font='bold 11px system-ui,Arial';x.strokeText(r[0],px,py);x.fillText(r[0],px,py);
-    if(v!=null){x.font='bold 13px system-ui,Arial';x.strokeText(Math.round(v)+'°',px,py+14);x.fillText(Math.round(v)+'°',px,py+14)}});
+   const put=placer(),text=(t,at,font,dy)=>{x.font=font;x.strokeText(t,at[0],at[1]+dy);x.fillText(t,at[0],at[1]+dy)};
+   REG.forEach(r=>{const a0=pv(r[1],r[2],kA),v=kB!==kA&&a0!=null?a0+(pv(r[1],r[2],kB)-a0)*t:a0,at=put(X(r[2]),Yy(r[1]),Math.max(r[0].length*7,56),28,CITY_OFF);
+    if(at){text(r[0],at,'bold 11px system-ui,Arial',-2);if(v!=null)text(rng(v),at,'bold 13px system-ui,Arial',12)}});
+   REG.forEach(r=>{const at=put(X(r[5]),Yy(r[4]),r[3].length*6.6,14,REG_OFF);if(at)text(r[3],at,'italic 600 11px system-ui,Arial',4)});
    x.font='bold 30px system-ui,Arial';const tw=x.measureText(i.time).width+24;rr(x,W-12-tw,TOP+12,tw,46,12,'rgba(255,255,255,.96)');x.fillStyle='#111';x.fillText(i.time,W-12-tw/2,TOP+45);
    x.font='bold 17px system-ui,Arial';const dw=x.measureText(i.date).width+24;rr(x,W-12-tw-8-dw,TOP+12,dw,46,12,'rgba(255,255,255,.96)');x.fillStyle='#111';x.fillText(i.date,W-12-tw-8-dw/2,TOP+42);
    const by=TOP+MH;x.textAlign='left';x.fillStyle='#fff';x.font='bold 18px system-ui,Arial';x.fillText(i.title,14,by+28);
